@@ -226,9 +226,20 @@ export async function handleGoogleCallback(
   });
 
   if (!tokenResponse.ok) {
+    const errorBody = await tokenResponse.json() as {
+      error?: string;
+      error_description?: string;
+    };
+
+    const safeError = errorBody.error ?? "unknown_error";
+    const safeDescription = errorBody.error_description ?? "No description provided.";
+
     return new Response(
-      "Google token exchange failed. Please start login again.",
-      { status: 502 },
+      `Google token exchange failed: ${safeError} - ${safeDescription}`,
+      {
+        status: 502,
+        headers: { "Cache-Control": "no-store" },
+      },
     );
   }
 
