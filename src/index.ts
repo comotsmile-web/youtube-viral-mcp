@@ -4,7 +4,7 @@ import { z } from "zod";
 
 function createServer() {
 	const server = new McpServer({
-		name: "Authless Calculator",
+		name: "YouTube Viral Research MCP Server",
 		version: "1.0.0",
 	});
 
