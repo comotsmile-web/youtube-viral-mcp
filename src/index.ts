@@ -2,10 +2,27 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
 import { z } from "zod";
+import {
+  startGoogleOAuth,
+  handleGoogleCallback,
+  getMyChannelAnalytics,
+} from "./oauth";
 
 interface Env {
   YOUTUBE_API_KEY: string;
   MCP_ACCESS_TOKEN: string;
+  GOOGLE_CLIENT_ID: string;
+  GOOGLE_CLIENT_SECRET: string;
+  OAUTH_STATE_SECRET: string;
+  YOUTUBE_ANALYTICS_KV: {
+    get(key: string): Promise<string | null>;
+    put(
+      key: string,
+      value: string,
+      options?: { expirationTtl?: number },
+    ): Promise<void>;
+    delete(key: string): Promise<void>;
+  };
 }
 
 interface YouTubeSearchResponse {
@@ -201,11 +218,101 @@ function createServer(env: Env) {
     },
   );
 
+
+  server.registerTool(
+    "start_google_oauth",
+    {
+      description:
+        "Start Google OAuth authorization to connect the owner's YouTube Analytics account.",
+      inputSchema: z.object({}),
+    },
+    async () => {
+      try {
+        const loginUrl = await startGoogleOAuth(env);
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: "Open this Google authorization link in your browser:\\n" + loginUrl,
+            },
+          ],
+        };
+      } catch {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text" as const,
+              text: "Could not start Google authorization.",
+            },
+          ],
+        };
+      }
+    },
+  );
+
+  server.registerTool(
+    "get_my_channel_analytics",
+    {
+      description:
+        "Retrieve private YouTube channel analytics for a specified date range.",
+      inputSchema: z.object({
+        startDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+        endDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+      }),
+    },
+    async ({ startDate, endDate }) => {
+      try {
+        const report = await getMyChannelAnalytics(
+          env,
+          startDate,
+          endDate,
+        );
+
+        return {
+          content: [
+            {
+              type: "text" as const,
+              text: JSON.stringify(report, null, 2),
+            },
+          ],
+        };
+      } catch (error) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text" as const,
+              text:
+                error instanceof Error
+                  ? error.message
+                  : "Unknown YouTube Analytics error.",
+            },
+          ],
+        };
+      }
+    },
+  );
+
   return server;
 }
 
 export default {
-  fetch(request: Request, env: Env, ctx: ExecutionContext) {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext) {
+
+    const url = new URL(request.url);
+
+    if (
+      url.pathname === "/oauth/google/callback" &&
+      request.method === "GET"
+    ) {
+      try {
+        return await handleGoogleCallback(request, env);
+      } catch {
+        return new Response("OAuth callback failed.", { status: 500 });
+      }
+    }
+
     const authorization = request.headers.get("Authorization") ?? "";
     const expected = `Bearer ${env.MCP_ACCESS_TOKEN}`;
 

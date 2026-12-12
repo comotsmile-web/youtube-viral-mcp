@@ -17,6 +17,12 @@
 	"observability": {
 		"enabled": true
 	},
+"kv_namespaces": [
+  {
+    "binding": "YOUTUBE_ANALYTICS_KV",
+    "id": "83a4cd688bb544c2a98a560e4d5b609a"
+  }
+],
 	"upload_source_maps": true
 	/**
 	 * Smart Placement
